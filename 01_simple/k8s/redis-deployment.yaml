@@ -1,0 +1,67 @@
+# ==============================================================================
+# Redis Deployment
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-deployment
+  namespace: deployment-demo
+  labels:
+    app: redis
+    component: cache
+spec:
+  replicas: 1  # Single replica (Redis clustering beyond scope of demo)
+
+  selector:
+    matchLabels:
+      app: redis
+      component: cache
+
+  template:
+    metadata:
+      labels:
+        app: redis
+        component: cache
+        version: "7"
+
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports:
+            - containerPort: 6379
+              name: redis
+              protocol: TCP
+
+          # Resource limits
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+
+          # Liveness probe
+          livenessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # Readiness probe
+          readinessProbe:
+            exec:
+              command:
+                - redis-cli
+                - ping
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+      restartPolicy: Always

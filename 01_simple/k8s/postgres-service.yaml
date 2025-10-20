@@ -1,0 +1,134 @@
+# ==============================================================================
+# PostgreSQL Service
+# ==============================================================================
+#
+# What is a Service?
+# - Kubernetes abstraction for exposing applications running on pods
+# - Provides stable IP address and DNS name for dynamic pods
+# - Load balances traffic across multiple pod replicas
+# - Decouples service consumers from pod implementations
+#
+# Why Services Matter:
+# - Pods are ephemeral (can be recreated, moved, scaled)
+# - Pod IPs change when pods are recreated
+# - Services provide stable endpoint that never changes
+# - Enables service discovery via DNS
+#
+# Service Types:
+# - ClusterIP (this one): Internal cluster communication only
+# - NodePort: Exposes on each node's IP at static port
+# - LoadBalancer: Cloud provider external load balancer
+# - ExternalName: Maps to external DNS name
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: deployment-demo
+  labels:
+    app: postgres
+    component: database
+spec:
+  # Service type: ClusterIP
+  # - Internal only (not accessible from outside cluster)
+  # - Gets internal IP address in cluster network
+  # - Perfect for databases (should not be publicly accessible)
+  # - Other pods can access via: postgres-service:5432
+  type: ClusterIP
+
+  # Selector determines which pods receive traffic
+  # Must match pod labels in deployment
+  # Service routes traffic to any pod with these labels
+  selector:
+    app: postgres
+    component: database
+
+  # Port configuration
+  ports:
+    - name: postgres
+      protocol: TCP
+      port: 5432        # Service port (what clients connect to)
+      targetPort: 5432  # Container port (where traffic is forwarded)
+
+  # Session affinity (optional)
+  # None = round-robin load balancing (default)
+  # ClientIP = same client always goes to same pod
+  sessionAffinity: None
+
+# ==============================================================================
+# Service Discovery and DNS
+# ==============================================================================
+#
+# Kubernetes automatically creates DNS records for services:
+#
+# Within same namespace:
+#   postgres-service
+#   postgres-service:5432
+#
+# From different namespace:
+#   postgres-service.deployment-demo
+#   postgres-service.deployment-demo.svc
+#   postgres-service.deployment-demo.svc.cluster.local
+#
+# Full DNS name format:
+#   <service-name>.<namespace>.svc.cluster.local
+#
+# Example connection string for API (same namespace):
+#   postgresql://user:pass@postgres-service:5432/db
+#
+# ==============================================================================
+# ClusterIP vs NodePort vs LoadBalancer
+# ==============================================================================
+#
+# ClusterIP (this service):
+#   ✓ Internal only, secure
+#   ✓ No external exposure
+#   ✓ Perfect for databases, internal services
+#   ✗ Can't access from outside cluster
+#
+# NodePort:
+#   ✓ Accessible from outside cluster
+#   ✓ Works on any Kubernetes cluster
+#   ✗ Uses random high port (30000-32767)
+#   ✗ Security risk for databases
+#   ✗ Port conflicts possible
+#
+# LoadBalancer:
+#   ✓ Clean external access with standard ports
+#   ✓ Automatic load balancing
+#   ✗ Requires cloud provider support
+#   ✗ Costs money (cloud load balancer)
+#   ✗ Overkill for databases (should be internal)
+#
+# ==============================================================================
+# Usage Commands
+# ==============================================================================
+#
+# Apply service:
+#   kubectl apply -f postgres-service.yaml
+#
+# View services:
+#   kubectl get services -n deployment-demo
+#   kubectl get svc -n deployment-demo  (shorthand)
+#
+# View service details:
+#   kubectl describe service postgres-service -n deployment-demo
+#
+# View service endpoints (pod IPs):
+#   kubectl get endpoints postgres-service -n deployment-demo
+#
+# Test DNS resolution from another pod:
+#   kubectl run -it --rm debug --image=busybox -n deployment-demo -- sh
+#   nslookup postgres-service
+#   ping postgres-service (won't work, but shows DNS resolution)
+#
+# Test connectivity from another pod:
+#   kubectl run -it --rm debug --image=postgres:15-alpine -n deployment-demo -- sh
+#   psql postgresql://demo_user:demo_password@postgres-service:5432/demo_db
+#
+# Delete service:
+#   kubectl delete service postgres-service -n deployment-demo
+#
+# ==============================================================================

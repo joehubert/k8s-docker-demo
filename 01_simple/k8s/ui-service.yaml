@@ -1,0 +1,112 @@
+# ==============================================================================
+# UI Service - NodePort
+# ==============================================================================
+#
+# NodePort service exposes UI to external users
+# This is the simplest way to access the application from outside the cluster
+#
+# Why NodePort for UI:
+# - Easy external access for demo/learning purposes
+# - Works on any Kubernetes cluster (minikube, kind, etc.)
+# - No cloud provider dependencies
+# - Real production would use Ingress or LoadBalancer
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: ui-service
+  namespace: deployment-demo
+  labels:
+    app: ui
+    component: frontend
+  annotations:
+    description: "External-facing service for UI, accessible via NodePort"
+spec:
+  # NodePort - exposes service on each node's IP at a static port
+  # Port range: 30000-32767 (configurable in cluster settings)
+  type: NodePort
+
+  selector:
+    app: ui
+    component: frontend
+
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80          # Service port (internal)
+      targetPort: 80    # Container port (nginx)
+      nodePort: 30080   # External port (accessible from outside)
+      # If nodePort not specified, Kubernetes assigns random port in range
+
+  sessionAffinity: None
+
+# ==============================================================================
+# How to Access UI
+# ==============================================================================
+#
+# Minikube:
+#   minikube service ui-service -n deployment-demo
+#   Or: http://$(minikube ip):30080
+#
+# Kind:
+#   Need port mapping configured when creating cluster
+#   Or use kubectl port-forward
+#
+# kubectl port-forward (works anywhere):
+#   kubectl port-forward svc/ui-service 8080:80 -n deployment-demo
+#   Then access: http://localhost:8080
+#
+# Cloud provider node:
+#   http://<node-ip>:30080
+#
+# ==============================================================================
+# NodePort vs Ingress vs LoadBalancer
+# ==============================================================================
+#
+# NodePort (this service):
+#   ✓ Simple, works everywhere
+#   ✓ Good for demos and development
+#   ✗ Non-standard port (30080)
+#   ✗ Exposes on every node
+#   ✗ No SSL/TLS termination
+#   ✗ No path-based routing
+#
+# Ingress (production recommended):
+#   ✓ Standard ports (80, 443)
+#   ✓ SSL/TLS termination
+#   ✓ Path-based routing (/api, /admin, etc.)
+#   ✓ Host-based routing (subdomain support)
+#   ✓ Single entry point for multiple services
+#   ✗ Requires Ingress Controller (nginx, traefik)
+#
+# LoadBalancer:
+#   ✓ Standard ports
+#   ✓ Automatic load balancing
+#   ✓ Simple to configure
+#   ✗ Requires cloud provider
+#   ✗ Costs money (cloud LB resource)
+#   ✗ One LB per service (expensive at scale)
+#
+# Example Ingress (for reference):
+#
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: app-ingress
+#   namespace: deployment-demo
+# spec:
+#   rules:
+#     - host: demo.example.com
+#       http:
+#         paths:
+#           - path: /
+#             pathType: Prefix
+#             backend:
+#               service:
+#                 name: ui-service
+#                 port:
+#                   number: 80
+#
+# ==============================================================================

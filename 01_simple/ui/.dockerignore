@@ -1,0 +1,106 @@
+# ==============================================================================
+# .dockerignore file for UI service
+# ==============================================================================
+#
+# Similar purpose to API's .dockerignore:
+# - Excludes files from Docker build context
+# - Speeds up builds
+# - Reduces image size
+# - Prevents sensitive data from being copied
+#
+# Specific to UI/frontend applications:
+# - Exclude node_modules (will be installed fresh)
+# - Exclude build output (dist/) since we build inside Docker
+# - Exclude development files not needed in production
+# ==============================================================================
+
+# Dependencies
+# Will be installed fresh in container
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json  # Generated during npm ci
+
+# Build output
+# Reason: We build inside Docker, so local build artifacts aren't needed
+# The Dockerfile runs 'npm run build' to create dist/ inside the container
+dist/
+build/
+
+# Environment files
+# Security: Never include in images
+# Should be passed as build args or runtime env vars
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*
+
+# Git
+.git/
+.gitignore
+
+# IDE and editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+*.sublime-project
+*.sublime-workspace
+
+# Documentation
+README.md
+*.md
+docs/
+
+# Test files
+test/
+tests/
+__tests__/
+*.test.js
+*.test.jsx
+*.test.ts
+*.test.tsx
+*.spec.js
+*.spec.jsx
+
+# Docker files
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+
+# Logs
+logs/
+*.log
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Vite/Build tools cache
+.cache/
+.temp/
+.tmp/
+
+# OS files
+Thumbs.db
+
+# ==============================================================================
+# Result: Only essential files are copied during Docker build:
+# - package.json (for npm ci)
+# - src/ directory (source code)
+# - public/ directory (static assets)
+# - vite.config.js (build configuration)
+# - index.html (entry point)
+# - nginx.conf (web server configuration)
+#
+# Everything else is excluded, making builds faster and more secure.
+# ==============================================================================

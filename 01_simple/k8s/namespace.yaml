@@ -1,0 +1,87 @@
+# ==============================================================================
+# Kubernetes Namespace
+# ==============================================================================
+#
+# What is a Namespace?
+# - Virtual cluster within a physical Kubernetes cluster
+# - Provides scope for resource names (names must be unique within namespace)
+# - Allows resource isolation and organization
+# - Enables resource quotas and access controls per namespace
+#
+# Why use Namespaces?
+# - Organization: Group related resources together
+# - Isolation: Separate dev/staging/prod environments
+# - Multi-tenancy: Multiple teams sharing same cluster
+# - Resource limits: Set quotas per namespace
+#
+# Default Namespaces in Kubernetes:
+# - default: Default namespace for resources without explicit namespace
+# - kube-system: Kubernetes system components
+# - kube-public: Publicly readable resources
+# - kube-node-lease: Node heartbeat/lease objects
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  # Name of the namespace
+  # All resources for this demo will be created in this namespace
+  name: deployment-demo
+
+  # Labels for metadata and selection
+  # Labels are key-value pairs attached to Kubernetes objects
+  # Used for organization, selection, and filtering
+  labels:
+    name: deployment-demo
+    environment: demo
+    app: k8s-docker-demo
+
+  # Annotations for additional metadata
+  # Unlike labels, annotations can hold larger data and aren't used for selection
+  # Useful for: documentation, tool-specific config, build info, etc.
+  annotations:
+    description: "Namespace for Kubernetes + Docker deployment demo application"
+    purpose: "Learning and demonstration"
+
+# ==============================================================================
+# Usage
+# ==============================================================================
+#
+# Create namespace:
+#   kubectl apply -f namespace.yaml
+#
+# View namespaces:
+#   kubectl get namespaces
+#   kubectl get ns  (shorthand)
+#
+# View resources in namespace:
+#   kubectl get all -n deployment-demo
+#
+# Set default namespace for current context (convenience):
+#   kubectl config set-context --current --namespace=deployment-demo
+#
+# Delete namespace (and all resources in it):
+#   kubectl delete namespace deployment-demo
+#   kubectl delete -f namespace.yaml
+#
+# ==============================================================================
+# Resource Organization Best Practices
+# ==============================================================================
+#
+# 1. Always specify namespace in resource manifests:
+#    metadata:
+#      namespace: deployment-demo
+#
+# 2. Or specify namespace when applying:
+#    kubectl apply -f file.yaml -n deployment-demo
+#
+# 3. Use consistent naming conventions:
+#    - Namespace: deployment-demo
+#    - Resources: postgres-deployment, api-service, etc.
+#
+# 4. Don't use 'default' namespace for applications
+#    - Hard to manage when multiple apps exist
+#    - Use descriptive namespace names
+#
+# ==============================================================================

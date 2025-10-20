@@ -1,0 +1,138 @@
+# ==============================================================================
+# ConfigMap - Development Environment
+# ==============================================================================
+#
+# What is a ConfigMap?
+# - Kubernetes object for storing non-sensitive configuration data
+# - Key-value pairs that can be injected into containers as:
+#   - Environment variables
+#   - Command-line arguments
+#   - Configuration files in volumes
+#
+# Why use ConfigMaps?
+# - Decouples configuration from container images
+# - Same image can be used with different configs (dev/staging/prod)
+# - Configuration changes don't require image rebuilds
+# - Centralized configuration management
+#
+# ConfigMap vs Secrets:
+# - ConfigMap: Non-sensitive data (URLs, feature flags, etc.)
+# - Secret: Sensitive data (passwords, API keys, certificates)
+# - Secrets are base64-encoded and can be encrypted at rest
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config-dev
+  namespace: deployment-demo
+
+  labels:
+    app: k8s-docker-demo
+    environment: development
+
+  annotations:
+    description: "Development environment configuration"
+
+# Data section contains key-value pairs
+# Keys can be used as environment variable names
+# Values are strings (even if they look like numbers)
+data:
+  # Redis Configuration
+  # Maximum items to cache in Redis sorted set
+  # Development: Lower limit for easier testing
+  REDIS_MAX_ITEMS: "50"
+
+  # CORS Configuration
+  # Development: Allow all origins for flexibility
+  # Wildcard (*) allows any origin to make requests
+  # Security note: This is fine for development, but risky in production
+  CORS_ORIGIN: "*"
+
+  # Environment Identifier
+  # Used by application for logging verbosity, error details, etc.
+  NODE_ENV: "development"
+
+  # API Port
+  # Internal container port for API service
+  # Must match container's EXPOSE port and Service targetPort
+  PORT: "3001"
+
+  # API URL for UI
+  # Development: Typically use localhost or minikube IP
+  # Format depends on how you're accessing the application:
+  # - Minikube: http://<minikube-ip>:30080
+  # - Port-forward: http://localhost:3001
+  # - For simplicity in development, UI can use relative URLs
+  API_URL: "http://localhost:3001"
+
+# ==============================================================================
+# How ConfigMap Values are Injected
+# ==============================================================================
+#
+# Method 1: As Environment Variables (most common)
+# In deployment spec:
+#   env:
+#     - name: REDIS_MAX_ITEMS
+#       valueFrom:
+#         configMapKeyRef:
+#           name: app-config-dev
+#           key: REDIS_MAX_ITEMS
+#
+# Method 2: All keys at once
+#   envFrom:
+#     - configMapRef:
+#         name: app-config-dev
+#
+# Method 3: As Volume (for config files)
+#   volumes:
+#     - name: config
+#       configMap:
+#         name: app-config-dev
+#
+# ==============================================================================
+# Usage Commands
+# ==============================================================================
+#
+# Create/Update ConfigMap:
+#   kubectl apply -f configmap-dev.yaml
+#
+# View ConfigMaps:
+#   kubectl get configmaps -n deployment-demo
+#   kubectl get cm -n deployment-demo  (shorthand)
+#
+# View ConfigMap details:
+#   kubectl describe configmap app-config-dev -n deployment-demo
+#
+# View ConfigMap data:
+#   kubectl get configmap app-config-dev -n deployment-demo -o yaml
+#
+# Edit ConfigMap:
+#   kubectl edit configmap app-config-dev -n deployment-demo
+#
+# Delete ConfigMap:
+#   kubectl delete configmap app-config-dev -n deployment-demo
+#
+# ==============================================================================
+# Important Notes
+# ==============================================================================
+#
+# 1. Updating ConfigMaps:
+#    - Changing ConfigMap doesn't automatically restart pods
+#    - Options to apply changes:
+#      a) Restart deployments manually: kubectl rollout restart deployment/api-deployment
+#      b) Use configuration management tools
+#      c) Implement file watching in application
+#
+# 2. Size Limits:
+#    - ConfigMaps have 1MB size limit
+#    - For larger configs, consider external storage
+#
+# 3. Immutability (optional):
+#    - Can mark ConfigMap as immutable: 'immutable: true'
+#    - Improves performance (no watching needed)
+#    - Prevents accidental changes
+#    - Requires creating new ConfigMap for changes
+#
+# ==============================================================================

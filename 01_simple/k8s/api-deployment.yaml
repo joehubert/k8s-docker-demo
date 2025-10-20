@@ -1,0 +1,130 @@
+# ==============================================================================
+# API Deployment
+# ==============================================================================
+#
+# This deployment demonstrates:
+# - Horizontal scaling with multiple replicas
+# - Environment variable injection from ConfigMaps and Secrets
+# - Health probes for liveness and readiness
+# - Resource management
+# - Rolling updates
+#
+# ==============================================================================
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-deployment
+  namespace: deployment-demo
+  labels:
+    app: api
+    component: backend
+spec:
+  # Two replicas - demonstrates horizontal scaling
+  # Kubernetes distributes traffic across both pods via Service
+  # Benefits:
+  # - High availability (if one pod fails, other serves traffic)
+  # - Load distribution
+  # - Zero-downtime deployments (rolling updates)
+  replicas: 2
+
+  # Rolling update strategy
+  # Controls how pods are replaced during updates
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1  # Max pods unavailable during update (50%)
+      maxSurge: 1        # Max extra pods during update
+
+  selector:
+    matchLabels:
+      app: api
+      component: backend
+
+  template:
+    metadata:
+      labels:
+        app: api
+        component: backend
+        version: "1.0"
+
+    spec:
+      containers:
+        - name: api
+          # IMPORTANT: Replace with your actual image
+          # Build and push: docker build -t yourregistry/api:v1 ./api && docker push yourregistry/api:v1
+          # For local testing with minikube: minikube image load yourregistry/api:v1
+          image: yourregistry/k8s-demo-api:v1
+          imagePullPolicy: IfNotPresent  # Use Always for latest tag
+
+          ports:
+            - containerPort: 3001
+              name: http
+              protocol: TCP
+
+          # Environment variables from ConfigMap
+          envFrom:
+            - configMapRef:
+                name: app-config-dev
+
+          # Environment variables from Secret
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets-dev
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets-dev
+                  key: REDIS_URL
+
+          # Resource requests and limits
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "250m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+
+          # Liveness probe - checks if app is alive
+          # If fails, Kubernetes restarts container
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+          # Readiness probe - checks if app is ready for traffic
+          # If fails, pod removed from service endpoints
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+      restartPolicy: Always
+
+# ==============================================================================
+# Horizontal Scaling Benefits
+# ==============================================================================
+#
+# With 2 replicas:
+# - If one pod crashes, other handles requests (no downtime)
+# - Traffic distributed via Service load balancing
+# - Can handle more concurrent requests
+# - Rolling updates: New version deployed gradually
+#
+# Scaling commands:
+#   kubectl scale deployment api-deployment --replicas=3 -n deployment-demo
+#   kubectl autoscale deployment api-deployment --min=2 --max=5 --cpu-percent=80
+#
+# ==============================================================================

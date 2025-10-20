@@ -1,0 +1,29 @@
+# ==============================================================================
+# PostgreSQL Initialization Script ConfigMap
+# ==============================================================================
+#
+# This ConfigMap stores the SQL script for database initialization
+# The script will be mounted as a file in the PostgreSQL container
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-script
+  namespace: deployment-demo
+  labels:
+    app: postgres
+    component: database
+data:
+  # File name becomes the key
+  # Content is the SQL script from database/init.sql
+  init.sql: |
+    -- Database Initialization Script for Items Table
+    CREATE TABLE IF NOT EXISTS items (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        text VARCHAR(500) NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_items_created_at ON items(created_at DESC);

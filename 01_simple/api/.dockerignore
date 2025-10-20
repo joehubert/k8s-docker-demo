@@ -1,0 +1,87 @@
+# ==============================================================================
+# .dockerignore file for API service
+# ==============================================================================
+#
+# What is .dockerignore?
+# - Similar to .gitignore, but for Docker builds
+# - Lists files/directories to exclude when copying context to Docker daemon
+# - Reduces build context size, speeds up builds, prevents sensitive data leaks
+#
+# Why it matters:
+# - When you run 'docker build', Docker sends entire directory to build context
+# - Without .dockerignore, this includes node_modules, .git, temp files, etc.
+# - Large build context = slow builds, wasted network bandwidth
+# - Sensitive files could accidentally be copied into image
+#
+# Best practice: Exclude everything not needed to run the application
+# ==============================================================================
+
+# Node.js dependencies
+# Reason: Will be installed fresh in container via 'npm ci'
+# Prevents host OS/architecture specific binaries from being copied
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Environment files
+# Reason: Security - never include credentials in images
+# Environment variables should be injected at runtime (Docker/K8s)
+.env
+.env.local
+.env.*.local
+
+# Git repository
+# Reason: Not needed in production image, adds unnecessary size
+.git/
+.gitignore
+
+# IDE and editor files
+# Reason: Personal configuration, not needed in container
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Documentation
+# Reason: Reduces image size, docs should be in repo/external
+README.md
+*.md
+docs/
+
+# Test files
+# Reason: Not needed in production image (unless running tests in container)
+test/
+tests/
+*.test.js
+*.spec.js
+
+# Docker files themselves
+# Reason: Not needed inside the image
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# CI/CD configuration
+# Reason: Build tools, not runtime dependencies
+.github/
+.gitlab-ci.yml
+.travis.yml
+
+# Logs and temporary files
+# Reason: Should be generated fresh in container
+logs/
+*.log
+tmp/
+temp/
+
+# Coverage reports
+# Reason: Generated during testing, not needed in production
+coverage/
+.nyc_output/
+
+# ==============================================================================
+# Note: The .dockerignore file applies to the entire build context
+# COPY commands in Dockerfile will respect these exclusions
+# ==============================================================================

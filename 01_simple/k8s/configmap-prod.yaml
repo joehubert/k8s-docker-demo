@@ -1,0 +1,97 @@
+# ==============================================================================
+# ConfigMap - Production Environment
+# ==============================================================================
+#
+# Production ConfigMap with stricter, production-appropriate settings
+# Differences from development configuration are highlighted in comments
+#
+# ==============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config-prod
+  namespace: deployment-demo
+
+  labels:
+    app: k8s-docker-demo
+    environment: production
+
+  annotations:
+    description: "Production environment configuration"
+
+data:
+  # Redis Configuration
+  # Production: Higher cache limit for better performance
+  # Stores more items in cache, reducing database load
+  REDIS_MAX_ITEMS: "200"
+
+  # CORS Configuration
+  # Production: Restrict to specific origin for security
+  # IMPORTANT: In real production, use actual domain or internal service DNS
+  # Example: https://myapp.com or http://ui-service.deployment-demo.svc.cluster.local
+  # For this demo using NodePort, allow all (not ideal, but simplifies demo)
+  CORS_ORIGIN: "*"
+  # Better production value would be:
+  # CORS_ORIGIN: "http://ui-service"
+
+  # Environment Identifier
+  # Production: Reduces logging verbosity, hides error details
+  NODE_ENV: "production"
+
+  # API Port
+  # Same as development (internal container port)
+  PORT: "3001"
+
+  # API URL for UI
+  # Production: Use Kubernetes internal DNS
+  # Format: http://<service-name>.<namespace>.svc.cluster.local:<port>
+  # Shorter form: http://<service-name>:<port> (within same namespace)
+  # This enables service-to-service communication within the cluster
+  API_URL: "http://api-service:3001"
+
+# ==============================================================================
+# Production Configuration Differences
+# ==============================================================================
+#
+# Development:
+# - Lower cache limit (easier testing)
+# - Permissive CORS (convenience)
+# - Verbose logging (debugging)
+# - External URLs (localhost, minikube IP)
+#
+# Production:
+# - Higher cache limit (performance)
+# - Restrictive CORS (security)
+# - Minimal logging (performance, security)
+# - Internal DNS (cluster networking)
+#
+# ==============================================================================
+# Deployment Selection
+# ==============================================================================
+#
+# Use environment-specific ConfigMap in deployments:
+#
+# Development deployment:
+#   envFrom:
+#     - configMapRef:
+#         name: app-config-dev
+#
+# Production deployment:
+#   envFrom:
+#     - configMapRef:
+#         name: app-config-prod
+#
+# ==============================================================================
+# Usage
+# ==============================================================================
+#
+# Apply production config:
+#   kubectl apply -f configmap-prod.yaml
+#
+# Switch deployment to use production config:
+#   1. Update deployment manifest to reference app-config-prod
+#   2. Apply updated deployment
+#   3. Restart: kubectl rollout restart deployment/api-deployment -n deployment-demo
+#
+# ==============================================================================

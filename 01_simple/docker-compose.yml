@@ -1,0 +1,315 @@
+# ==============================================================================
+# Docker Compose Configuration - Development Environment
+# ==============================================================================
+#
+# What is Docker Compose?
+# - Tool for defining and running multi-container Docker applications
+# - Uses YAML file to configure application services
+# - Single command (docker-compose up) starts entire application stack
+# - Perfect for local development and testing
+#
+# Why Docker Compose for Development?
+# - Mimics production architecture locally
+# - Easy to start/stop entire stack
+# - Consistent environment across team members
+# - Network isolation and automatic service discovery
+# - No need to install PostgreSQL, Redis locally
+#
+# Docker Compose vs Kubernetes:
+# - Compose: Single-host, development-focused, simple
+# - Kubernetes: Multi-host, production-focused, complex, orchestration features
+# - Use Compose for dev, K8s for production
+#
+# ==============================================================================
+
+# Compose file version
+# Version 3.8 is stable and widely supported
+# Different versions have different features
+version: '3.8'
+
+# ==============================================================================
+# Services Definition
+# ==============================================================================
+# Each service is a container that will run as part of the application
+# Services can reference each other by name (automatic DNS resolution)
+
+services:
+  # ============================================================================
+  # PostgreSQL Database Service
+  # ============================================================================
+  postgres:
+    # Use official PostgreSQL image from Docker Hub
+    # Tag: 15-alpine (PostgreSQL 15 on Alpine Linux for smaller size)
+    # alpine variant is ~80MB vs ~130MB for debian variant
+    image: postgres:15-alpine
+
+    # Container name (optional but makes logs/commands easier)
+    # Without this, Compose generates name like "project_postgres_1"
+    container_name: demo_postgres
+
+    # Environment variables for PostgreSQL configuration
+    # These are read by the postgres image's entrypoint script
+    environment:
+      # POSTGRES_USER: Superuser username
+      POSTGRES_USER: demo_user
+
+      # POSTGRES_PASSWORD: Superuser password
+      # WARNING: Hardcoded passwords are OK for dev, NOT for production!
+      # Production should use Docker secrets or external secret management
+      POSTGRES_PASSWORD: demo_password
+
+      # POSTGRES_DB: Database name to create on first run
+      POSTGRES_DB: demo_db
+
+    # Port mapping: host:container
+    # Maps container's port 5432 to host's port 5432
+    # Allows you to connect from host (e.g., using psql or GUI tools)
+    # Format: "HOST_PORT:CONTAINER_PORT"
+    ports:
+      - "5432:5432"
+
+    # Volume mounting for database initialization
+    # Mounts our init.sql script into the container
+    # PostgreSQL image automatically runs *.sql files in /docker-entrypoint-initdb.d/
+    # on first startup (when database is empty)
+    volumes:
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # :ro = read-only mount (security best practice)
+
+    # NO persistent volume for this demo!
+    # Data is lost when container is removed (docker-compose down -v)
+    # For persistence, you'd add:
+    # - postgres_data:/var/lib/postgresql/data
+
+    # Health check to ensure database is ready
+    # Useful for depends_on conditions
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo_user -d demo_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    # Network to join (defined below)
+    networks:
+      - demo-network
+
+  # ============================================================================
+  # Redis Cache Service
+  # ============================================================================
+  redis:
+    # Official Redis image
+    # Tag: 7-alpine (Redis 7 on Alpine Linux)
+    # Only ~30MB!
+    image: redis:7-alpine
+
+    container_name: demo_redis
+
+    # Port mapping for Redis
+    # Default Redis port is 6379
+    ports:
+      - "6379:6379"
+
+    # Redis typically doesn't need special configuration for this demo
+    # For production, you might mount a config file:
+    # volumes:
+    #   - ./redis.conf:/usr/local/etc/redis/redis.conf
+    # command: redis-server /usr/local/etc/redis/redis.conf
+
+    # Health check for Redis
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+    networks:
+      - demo-network
+
+  # ============================================================================
+  # API Service (Node.js/Express)
+  # ============================================================================
+  api:
+    # Build from local Dockerfile instead of using pre-built image
+    build:
+      context: ./api             # Directory containing Dockerfile
+      dockerfile: Dockerfile     # Dockerfile name (can be different)
+
+    container_name: demo_api
+
+    # Environment variables for the API
+    # These override any .env file in the api directory
+    environment:
+      # DATABASE_URL uses service name "postgres" as hostname
+      # Docker Compose creates a DNS entry: postgres → postgres container's IP
+      # This is automatic service discovery!
+      DATABASE_URL: postgresql://demo_user:demo_password@postgres:5432/demo_db
+
+      # REDIS_URL uses service name "redis"
+      REDIS_URL: redis://redis:6379
+
+      # Cache configuration
+      REDIS_MAX_ITEMS: 100
+
+      # API port (internal to container)
+      PORT: 3001
+
+      # CORS: Allow all origins for development
+      # In production, this should be specific UI URL
+      CORS_ORIGIN: "*"
+
+      # Environment identifier
+      NODE_ENV: development
+
+    # Port mapping
+    # Access API at http://localhost:3001
+    ports:
+      - "3001:3001"
+
+    # depends_on ensures services start in correct order
+    # API won't start until postgres and redis are "started"
+    # Note: "started" doesn't mean "ready", which is why we have health checks
+    depends_on:
+      postgres:
+        condition: service_healthy  # Wait for postgres to be healthy
+      redis:
+        condition: service_healthy  # Wait for redis to be healthy
+
+    # Restart policy
+    # "unless-stopped" means:
+    # - Restart container if it crashes
+    # - Don't restart if manually stopped (docker-compose stop)
+    # - Restart on Docker daemon restart
+    # Other options: "no", "always", "on-failure"
+    restart: unless-stopped
+
+    networks:
+      - demo-network
+
+    # Optional: Development convenience features
+    # Uncomment these for hot-reloading during development:
+    # volumes:
+    #   - ./api:/app           # Mount source code
+    #   - /app/node_modules    # Prevent overwriting node_modules
+    # command: npm run dev     # Use nodemon or similar for auto-restart
+
+  # ============================================================================
+  # UI Service (React/Vite + Nginx)
+  # ============================================================================
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+      # Build arguments (passed to Dockerfile ARG)
+      # API URL uses service name "api" for internal communication
+      args:
+        VITE_API_URL: http://localhost:3001
+        # Note: We use localhost:3001 because the browser (client-side) makes
+        # the request, not the container. Browser can't resolve "api" service name.
+        # Alternative: Use a reverse proxy (nginx) in front of both services
+
+    container_name: demo_ui
+
+    # Port mapping
+    # nginx listens on port 80 inside container
+    # Maps to port 3000 on host for consistency with typical React dev port
+    ports:
+      - "3000:80"
+
+    # UI depends on API being available
+    # While UI can start without API, it makes sense to ensure API is ready
+    depends_on:
+      - api
+
+    restart: unless-stopped
+
+    networks:
+      - demo-network
+
+# ==============================================================================
+# Networks Definition
+# ==============================================================================
+# Define custom network for service communication
+networks:
+  demo-network:
+    # Bridge driver (default)
+    # Creates a private internal network for containers
+    # Containers can communicate with each other by service name
+    # Containers can still access internet
+    driver: bridge
+
+    # Network isolation:
+    # - Containers in this network can talk to each other
+    # - Containers NOT in this network cannot access these services
+    # - Provides security through isolation
+
+# ==============================================================================
+# Volumes Definition (Not used in this demo)
+# ==============================================================================
+# Named volumes would be defined here for data persistence
+# Example:
+# volumes:
+#   postgres_data:      # Named volume for PostgreSQL data
+#   redis_data:         # Named volume for Redis data
+
+# We're not using volumes because this is a demo where data loss is acceptable
+
+# ==============================================================================
+# Usage Commands
+# ==============================================================================
+#
+# Start entire stack:
+#   docker-compose up
+#   (Add -d flag for detached/background mode: docker-compose up -d)
+#
+# Rebuild images and start:
+#   docker-compose up --build
+#
+# Stop all services:
+#   docker-compose stop
+#
+# Stop and remove containers:
+#   docker-compose down
+#
+# Stop, remove containers, and remove volumes:
+#   docker-compose down -v
+#
+# View logs:
+#   docker-compose logs
+#   docker-compose logs -f api    # Follow logs for API service
+#
+# Execute command in running container:
+#   docker-compose exec api sh          # Shell into API container
+#   docker-compose exec postgres psql -U demo_user -d demo_db
+#
+# Check status:
+#   docker-compose ps
+#
+# ==============================================================================
+# Architecture Overview
+# ==============================================================================
+#
+#   ┌─────────────┐
+#   │   Browser   │
+#   └──────┬──────┘
+#          │ http://localhost:3000
+#          ▼
+#   ┌─────────────────┐
+#   │   UI (nginx)    │ :3000 → :80
+#   └────────┬────────┘
+#            │ http://localhost:3001 (from browser)
+#            ▼
+#   ┌──────────────────────┐
+#   │   API (Node.js)      │ :3001
+#   └───────┬──────────┬───┘
+#           │          │
+#           ▼          ▼
+#   ┌──────────┐  ┌────────┐
+#   │PostgreSQL│  │ Redis  │
+#   │  :5432   │  │ :6379  │
+#   └──────────┘  └────────┘
+#
+# All services connected via demo-network bridge network
+# Service discovery: Services can reach each other by name (postgres, redis, api)
+#
+# ==============================================================================
